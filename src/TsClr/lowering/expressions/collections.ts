@@ -273,6 +273,30 @@ export const arrayLiteralLowerer: ExpressionLowerer = {
   },
 };
 
+/** True if the function's parameters or body mention `name`. */
+function mentionsName(fn: ts.FunctionExpression, name: string): boolean {
+  const visit = (node: ts.Node): boolean =>
+    (ts.isIdentifier(node) && node.text === name) || !!ts.forEachChild(node, visit);
+  return fn.parameters.some(visit) || visit(fn.body);
+}
+
+/**
+ * A named function expression can refer to itself by name, but that name is not
+ * visible outside it. Bind it in a private scope:
+ *   (() => { var name = function name() {...}; return name; })()
+ */
+function bindOwnName(name: string, fn: IRExpression): IRExpression {
+  const wrapper: IRExpression = {
+    kind: "Function", name: null, params: [],
+    body: [
+      { kind: "VarDecl", name, declKind: "var", init: fn, strategy: DYNAMIC },
+      { kind: "Return", value: { kind: "Identifier", name, binding: "local", strategy: DYNAMIC } },
+    ],
+    isArrow: true, isGenerator: false, isAsync: false, closureCaptures: [], strategy: DYNAMIC,
+  };
+  return { kind: "Call", callee: wrapper, thisArg: null, args: [], strategy: DYNAMIC };
+}
+
 export const functionExpressionLowerer: ExpressionLowerer = {
   isMatch: (node) => ts.isFunctionExpression(node) || ts.isArrowFunction(node),
   lower: (node, ctx) => {
@@ -303,7 +327,7 @@ export const functionExpressionLowerer: ExpressionLowerer = {
 
     body = wrapFunctionBody(body, n.parameters, ctx, { isAsync, isGenerator });
 
-    return {
+    const fn: IRExpression = {
       kind: "Function",
       name: ts.isFunctionExpression(n) ? (n.name?.text ?? null) : null,
       params: ctx.lowerParams(n.parameters),
@@ -314,5 +338,9 @@ export const functionExpressionLowerer: ExpressionLowerer = {
       isStrict,
       closureCaptures: [], strategy: DYNAMIC,
     };
+    if (ts.isFunctionExpression(n) && n.name && mentionsName(n, n.name.text)) {
+      return bindOwnName(n.name.text, fn);
+    }
+    return fn;
   },
 };
