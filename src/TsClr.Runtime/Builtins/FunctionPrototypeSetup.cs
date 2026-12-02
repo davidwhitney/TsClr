@@ -44,23 +44,31 @@ public class FunctionPrototypeSetup : ICreatePrototype
         var callThis = args.Length > 0 ? args[0] : JSValue.Undefined;
         var argArray = args.Length > 1 ? args[1] : JSValue.Undefined;
 
-        JSValue[] callArgs;
-        if (argArray.AsArray() is { } arr)
+        return fn.Call(callThis, ListFromArrayLike(argArray));
+    }
+
+    /// <summary>
+    /// CreateListFromArrayLike (ES §7.3.18): arrays, arguments objects and anything with a length.
+    /// Non-objects give an empty list.
+    /// </summary>
+    internal static JSValue[] ListFromArrayLike(JSValue value)
+    {
+        if (value.AsArray() is { } arr)
         {
-            callArgs = new JSValue[arr.ArrayLength];
+            var items = new JSValue[arr.ArrayLength];
             for (var i = 0; i < arr.ArrayLength; i++)
-                callArgs[i] = arr.GetIndex(i);
-        }
-        else if (argArray.IsNullOrUndefined)
-        {
-            callArgs = Array.Empty<JSValue>();
-        }
-        else
-        {
-            callArgs = Array.Empty<JSValue>();
+                items[i] = arr.GetIndex(i);
+            return items;
         }
 
-        return fn.Call(callThis, callArgs);
+        if (value.As<JSObject>() is null)
+            return Array.Empty<JSValue>();
+
+        var length = JSValue.GetProp(value, "length").ToNumber();
+        var list = new JSValue[double.IsNaN(length) || length <= 0 ? 0 : checked((int)length)];
+        for (var i = 0; i < list.Length; i++)
+            list[i] = JSValue.GetProp(value, i.ToString());
+        return list;
     }
 
     public static JSValue Bind(JSValue thisArg, JSValue[] args)
