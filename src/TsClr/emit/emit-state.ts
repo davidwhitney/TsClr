@@ -468,7 +468,9 @@ export class EmitState {
       case "If": return this.isPureNumericExpr(stmt.condition, fn)
         && this.isPureNumericStmt(stmt.then, fn) && (!stmt.else_ || this.isPureNumericStmt(stmt.else_, fn));
       case "Block": return stmt.body.every(s => this.isPureNumericStmt(s, fn));
-      case "VarDecl": return !stmt.init || this.isPureNumericExpr(stmt.init, fn);
+      // A local named like a module binding is stored boxed, which $fast cannot read.
+      case "VarDecl": return !this.moduleVarNames.has(stmt.name)
+        && (!stmt.init || this.isPureNumericExpr(stmt.init, fn));
       // TODO: For/While/DoWhile in $fast need assignment/update emission fixes
       // case "For": ...
       // case "While": ...

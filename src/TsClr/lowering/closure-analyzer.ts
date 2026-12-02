@@ -117,8 +117,11 @@ function analyzeFunctionClosures(fn: IRFunctionDecl, outerScope: Set<string>, mo
       if (stmt.kind !== "FunctionDecl") continue;
       const fnRefs = new Set<string>();
       for (const s of stmt.body) collectReferences(s, fnRefs);
+      // A parameter or local of the same name shadows the sibling function.
+      const ownNames = new Set(stmt.params.map(p => p.name));
+      for (const s of stmt.body) collectDeclarations(s, ownNames);
       for (const name of fnRefs) {
-        if (siblingFuncNames.has(name) && !stmt.closureCaptures.includes(name)) {
+        if (siblingFuncNames.has(name) && !ownNames.has(name) && !stmt.closureCaptures.includes(name)) {
           stmt.closureCaptures.push(name);
         }
       }
