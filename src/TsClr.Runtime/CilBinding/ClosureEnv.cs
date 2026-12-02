@@ -18,8 +18,36 @@ public class ClosureEnv
         Parent = parent;
     }
 
-    public JSValue Get(int index) => _slots[index];
-    public void Set(int index, JSValue value) => _slots[index] = value;
+    /// <summary>Slots that alias a slot of another env; null until the first Link.</summary>
+    private (ClosureEnv? Env, int Index)[]? _links;
+
+    public JSValue Get(int index) =>
+        _links?[index] is { Env: { } env } link ? env.Get(link.Index) : _slots[index];
+
+    public void Set(int index, JSValue value)
+    {
+        if (_links?[index] is { Env: { } env } link)
+            env.Set(link.Index, value);
+        else
+            _slots[index] = value;
+    }
+
+    /// <summary>
+    /// Make a slot share the variable held in another env's slot, so writes through
+    /// either one are seen by both. Used to relay captures through intermediate functions.
+    /// </summary>
+    public void Link(int index, ClosureEnv target, int targetIndex)
+    {
+        // Point straight at the owning slot so chains do not grow.
+        while (target._links?[targetIndex] is { Env: { } next } link)
+        {
+            target = next;
+            targetIndex = link.Index;
+        }
+
+        _links ??= new (ClosureEnv?, int)[_slots.Length];
+        _links[index] = (target, targetIndex);
+    }
 
     /// <summary>
     /// Thread-local stack of active closure environments.

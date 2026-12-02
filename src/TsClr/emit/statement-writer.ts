@@ -324,13 +324,12 @@ export class StatementWriter implements StatementHandler {
           // Per-iteration var: sync from the local (has current iteration's value)
           this.s.syncVarToEnv(varName);
         } else {
-          // Non-per-iteration var: copy from old env (retains value across iterations)
+          // Non-per-iteration var: share the old env's slot, so there is still one variable
           this.s.loadLocal("$env");
           this.s.w.emit(`ldc.i4 ${slot}`);
           this.s.loadLocal(oldEnvLocal);
           this.s.w.emit(`ldc.i4 ${slot}`);
-          this.s.w.emit(`callvirt instance ${JSV} ${CLOSURE_ENV}::Get(int32)`);
-          this.s.w.emit(`callvirt instance void ${CLOSURE_ENV}::Set(int32, ${JSV})`);
+          this.s.w.emit(`callvirt instance void ${CLOSURE_ENV}::Link(int32, ${CLOSURE_ENV}, int32)`);
         }
       }
     }

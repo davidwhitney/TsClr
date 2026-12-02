@@ -327,8 +327,7 @@ export class FunctionWriter implements FunctionHandler {
             this.s.loadLocal("$env");
             this.s.w.emit(`callvirt instance ${CLOSURE_ENV} ${CLOSURE_ENV}::get_Parent()`);
             this.s.w.emit(`ldc.i4 ${parentSlot}`);
-            this.s.w.emit(`callvirt instance ${JSV} ${CLOSURE_ENV}::Get(int32)`);
-            this.s.w.emit(`callvirt instance void ${CLOSURE_ENV}::Set(int32, ${JSV})`);
+            this.s.w.emit(`callvirt instance void ${CLOSURE_ENV}::Link(int32, ${CLOSURE_ENV}, int32)`);
           }
         }
       }
