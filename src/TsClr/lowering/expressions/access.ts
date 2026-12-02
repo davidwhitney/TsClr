@@ -79,6 +79,12 @@ export const callExpressionLowerer: ExpressionLowerer = {
     let callee = ctx.lowerExpression(n.expression);
     let thisArg: IRExpression | null = null;
     if (callee.kind === "PropertyAccess") thisArg = callee.object;
+    if (callee.kind === "ElementAccess") {
+      // obj[key](args) keeps obj as the receiver; super[key](args) keeps the current this
+      thisArg = callee.object.kind === "Identifier" && callee.object.name === "super"
+        ? { kind: "Identifier", name: "this", binding: "local", strategy: DYNAMIC }
+        : callee.object;
+    }
 
     const callExpr: IRExpression = { kind: "Call", callee, thisArg, args: n.arguments.map(a => ctx.lowerExpression(a)), strategy: DYNAMIC };
 

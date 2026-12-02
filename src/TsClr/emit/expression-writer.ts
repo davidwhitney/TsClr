@@ -565,25 +565,33 @@ export class ExpressionWriter implements ExpressionHandler, ExpressionEmitContex
     }
 
     // Push thisArg and callee
-    if (call.callee.kind === "PropertyAccess") {
-      // Method call: obj.method(args) — obj is the thisArg
+    const callee = call.callee;
+    if (callee.kind === "PropertyAccess" || callee.kind === "ElementAccess") {
+      // Method call: obj.method(args) or obj[key](args) — obj is the thisArg
       // Stack result: [thisArg, func] (swapped later by the fast-path caller)
+      const loadMember = () => {
+        if (callee.kind === "PropertyAccess") {
+          this.emitPropertyNameLoad(callee.property);
+          this.s.w.emit(`call ${JSV} ${JSV}::GetProp(${JSV}, string)`);
+        } else {
+          this.emit(callee.index);
+          this.s.w.emit(`call ${JSV} ${JSV}::GetPropJSV(${JSV}, ${JSV})`);
+        }
+      };
       // When thisArg === callee.object (same IR node), emit once into temp to avoid double evaluation
-      if (call.thisArg && call.thisArg !== call.callee.object) {
+      if (call.thisArg && call.thisArg !== callee.object) {
         this.emit(call.thisArg);
-        this.emit(call.callee.object);
-        this.emitPropertyNameLoad(call.callee.property);
-        this.s.w.emit(`call ${JSV} ${JSV}::GetProp(${JSV}, string)`);
+        this.emit(callee.object);
+        loadMember();
       } else {
         // Emit object ONCE into temp, use for both thisArg and method lookup
         const tmpObj = "$mobj_" + this.s.w.newLabel("");
         if (!this.s.locals.has(tmpObj)) this.s.addLocal(tmpObj, JSV);
-        this.emit(call.callee.object);
+        this.emit(callee.object);
         this.s.storeLocal(tmpObj);
         this.s.loadLocal(tmpObj); // push as thisArg
         this.s.loadLocal(tmpObj); // push to get method from
-        this.emitPropertyNameLoad(call.callee.property);
-        this.s.w.emit(`call ${JSV} ${JSV}::GetProp(${JSV}, string)`);
+        loadMember();
       }
     } else {
       // Regular call: func(args) — no receiver
