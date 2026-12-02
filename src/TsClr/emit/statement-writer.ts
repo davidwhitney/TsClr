@@ -468,7 +468,25 @@ export class StatementWriter implements StatementHandler {
       this.s.labeledLoops.set(stmt.label, { breakLabel: endLabel, continueLabel: condLabel });
     }
 
+    // The iterator must be closed when the body exits the loop early (break, return,
+    // throw, outer continue). CIL runs a finally block on every such exit; the flag
+    // is set only while the body runs, so normal completion does not close.
+    const openLocal = "$forof_open_" + this.s.w.newLabel("");
+    this.s.addLocal(openLocal, "int32");
+    this.s.tryDepth++;
+    if (!this.s.returnLabel) {
+      this.s.returnLabel = this.s.w.newLabel("FUNC_RETURN");
+      if (!this.s.locals.has("$retval")) this.s.addLocal("$retval", JSV);
+    }
+    this.s.w.emit(`ldc.i4.0`);
+    this.s.storeLocal(openLocal);
+    this.s.w.emit(`.try`);
+    this.s.w.emit(`{`);
+    this.s.w.indent();
+
     this.s.w.emit(`${condLabel}:`);
+    this.s.w.emit(`ldc.i4.0`);
+    this.s.storeLocal(openLocal);
     // result = nextFn.call(iterator) — uses hoisted next function + 0-arg Call overload
     this.s.loadLocal(nextFnLocal);
     this.s.loadLocal(iterLocal);
@@ -480,7 +498,10 @@ export class StatementWriter implements StatementHandler {
     this.s.w.emit(`ldstr "done"`);
     this.s.w.emit(`call ${JSV} ${JSV}::GetProp(${JSV}, string)`);
     this.s.w.emit(`call bool ${JSV}::ToBool(${JSV})`);
-    this.s.w.emit(`brtrue ${endLabel}`);
+    const moreLabel = this.s.w.newLabel("FOROF_MORE");
+    this.s.w.emit(`brfalse ${moreLabel}`);
+    this.s.w.emit(`leave ${endLabel}`);
+    this.s.w.emit(`${moreLabel}:`);
 
     // variable = result.value
     this.s.loadLocal(resultLocal);
@@ -501,10 +522,28 @@ export class StatementWriter implements StatementHandler {
       this.s.w.emit(`callvirt instance void ${CLOSURE_ENV}::Set(int32, ${JSV})`);
     }
 
+    this.s.w.emit(`ldc.i4.1`);
+    this.s.storeLocal(openLocal);
     this.emit(stmt.body);
 
     this.s.w.emit(`br ${condLabel}`);
+    this.s.w.dedent();
+    this.s.w.emit(`}`);
+    this.s.w.emit(`finally`);
+    this.s.w.emit(`{`);
+    this.s.w.indent();
+    const closedLabel = this.s.w.newLabel("FOROF_CLOSED");
+    this.s.loadLocal(openLocal);
+    this.s.w.emit(`brfalse ${closedLabel}`);
+    this.s.loadLocal(iterLocal);
+    this.s.w.emit(`call ${JSV} ${JSRT}::IteratorCloseSafe(${JSV})`);
+    this.s.w.emit(`pop`);
+    this.s.w.emit(`${closedLabel}:`);
+    this.s.w.emit(`endfinally`);
+    this.s.w.dedent();
+    this.s.w.emit(`}`);
     this.s.w.emit(`${endLabel}:`);
+    this.s.tryDepth--;
 
     this.s.loopBreakStack.pop();
     this.s.loopContinueStack.pop();
