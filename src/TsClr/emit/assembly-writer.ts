@@ -224,6 +224,7 @@ export class AssemblyWriter {
     for (const exp of mod.exports) {
       this.emitExportGetter(exp, className);
     }
+    this.emitNamespaceGetter(mod.exports, className);
 
     // Clear per-module state for next module
     this.s.sourceMap.clear();
@@ -331,6 +332,28 @@ export class AssemblyWriter {
     for (const line of bodyWriter.toString().split("\n")) {
       if (line.length > 0) this.s.w.emit(line);
     }
+    this.s.w.dedent();
+    this.s.w.emit(`}`);
+    this.s.w.emitBlank();
+  }
+
+  /** `import * as ns from "./module"` reads an object holding every export */
+  emitNamespaceGetter(exports: IRExport[], className: string): void {
+    this.s.w.emit(`.method public hidebysig static ${JSV}`);
+    this.s.w.emit(`  ${sanitizeName("$GetExport$*")}() cil managed`);
+    this.s.w.emit(`{`);
+    this.s.w.indent();
+    this.s.w.emit(`.maxstack 4`);
+    this.s.emitCreateObject();
+    this.s.emitWrapObject();
+    for (const name of new Set(exports.map(e => e.exported))) {
+      this.s.w.emit(`dup`);
+      this.s.w.emit(`ldstr "${escapeILString(name)}"`);
+      this.s.w.emit(`call ${JSV} ${sanitizeName(className)}::${sanitizeName("$GetExport$" + name)}()`);
+      this.s.w.emit(`call bool ${JSV}::SetProp(${JSV}, string, ${JSV})`);
+      this.s.w.emit(`pop`);
+    }
+    this.s.w.emit(`ret`);
     this.s.w.dedent();
     this.s.w.emit(`}`);
     this.s.w.emitBlank();
