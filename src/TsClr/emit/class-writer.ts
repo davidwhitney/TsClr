@@ -11,6 +11,11 @@ import { EmitState, expectedArgumentCount } from "./emit-state";
 import { findCapturedVars } from "./closure-analysis";
 import { rewriteSuperCalls, rewriteSuperPropertyAccess, bodyHasSuperInArrows } from "./super-rewriter";
 
+function isSuperCallStatement(stmt: any): boolean {
+  return stmt.kind === "ExpressionStmt" && stmt.expression.kind === "Call"
+    && stmt.expression.callee.kind === "Identifier" && stmt.expression.callee.name === "super";
+}
+
 export class ClassWriter {
   constructor(private s: EmitState) {}
 
@@ -108,33 +113,39 @@ export class ClassWriter {
         }
       }
 
-      for (const prop of cls.properties) {
-        this.s.loadLocal("$obj");
-        this.s.emitWrapObject();
-        if (prop.isComputed && prop.computedKey) {
-          // Use pre-computed key stored at class definition time (module init)
-          const precomputedName = (prop as any)._precomputedKeyField;
-          if (precomputedName) {
-            this.s.w.emit(`ldsfld ${JSV} ${this.s.currentModuleClass}::${sanitizeName(precomputedName)}`);
+      const emitFields = () => {
+        for (const prop of cls.properties) {
+          this.s.loadLocal("$obj");
+          this.s.emitWrapObject();
+          if (prop.isComputed && prop.computedKey) {
+            // Use pre-computed key stored at class definition time (module init)
+            const precomputedName = (prop as any)._precomputedKeyField;
+            if (precomputedName) {
+              this.s.w.emit(`ldsfld ${JSV} ${this.s.currentModuleClass}::${sanitizeName(precomputedName)}`);
+            } else {
+              this.s.expressions.emit(prop.computedKey);
+            }
           } else {
-            this.s.expressions.emit(prop.computedKey);
+            this.s.w.emit(`ldstr "${escapeILString(prop.name)}"`);
           }
-        } else {
-          this.s.w.emit(`ldstr "${escapeILString(prop.name)}"`);
+          if (prop.init) {
+            this.s.expressions.emit(prop.init);
+          } else {
+            this.s.emitLoadUndefined();
+          }
+          if (prop.isComputed && prop.computedKey) {
+            this.s.emitSetPropJSVAndPop();
+          } else if (prop.name.startsWith("__priv_")) {
+            this.s.emitSetPropNonEnum();
+          } else {
+            this.s.emitSetPropAndPop();
+          }
         }
-        if (prop.init) {
-          this.s.expressions.emit(prop.init);
-        } else {
-          this.s.emitLoadUndefined();
-        }
-        if (prop.isComputed && prop.computedKey) {
-          this.s.emitSetPropJSVAndPop();
-        } else if (prop.name.startsWith("__priv_")) {
-          this.s.emitSetPropNonEnum();
-        } else {
-          this.s.emitSetPropAndPop();
-        }
-      }
+      };
+
+      // In a derived class, fields are initialised when super() returns; otherwise
+      // super() would overwrite them with the parent's fields of the same name
+      if (!hasSuperClass || !cls.constructor) emitFields();
 
       if (cls.constructor) {
         // Rewrite super.method() calls in constructor body (but NOT super() constructor calls,
@@ -142,9 +153,13 @@ export class ClassWriter {
         const ctorBody = cls.superClass && cls.superClass.kind === "Identifier"
           ? rewriteSuperPropertyAccess(cls.constructor.body, cls.superClass.name)
           : cls.constructor.body;
-        for (const stmt of ctorBody) {
+        // super() nested in another statement: initialise the fields after the body
+        const superAt = ctorBody.findIndex(isSuperCallStatement);
+        ctorBody.forEach((stmt, i) => {
           this.s.statements.emit(stmt);
-        }
+          if (hasSuperClass && i === superAt) emitFields();
+        });
+        if (hasSuperClass && superAt < 0) emitFields();
 
         this.s.capturedVars = parentCaptured;
       }
