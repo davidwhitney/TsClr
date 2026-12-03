@@ -226,6 +226,15 @@ export class AstToIR implements LoweringContext {
       } else if (ts.isExportDeclaration(stmt) && !stmt.isTypeOnly) {
         // ESM export declaration: export { X, Y as Z } or export { X } from './module'
         this.collectExportDeclaration(stmt, exports, imports);
+      } else if (ts.isExportAssignment(stmt)) {
+        // export default <expression> (or export = <expression>): evaluate it into
+        // a module variable and export that as "default"
+        const local = "$default_export";
+        body.push({
+          kind: "VarDecl", name: local, declKind: "const", strategy: DYNAMIC,
+          init: this.lowerExpression(stmt.expression),
+        });
+        exports.push({ kind: "Export", local, exported: "default", isDefault: true });
       } else {
         const irStmt = this.lowerStatement(stmt);
         if (irStmt) body.push(irStmt);
