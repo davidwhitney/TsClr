@@ -620,22 +620,7 @@ export class ExpressionWriter implements ExpressionHandler, ExpressionEmitContex
       return;
     }
 
-    if (hasSpread) {
-      this.s.emitCreateArray();
-      for (const arg of call.args) {
-        this.s.w.emit(`dup`);
-        if (arg.kind === "Spread") {
-          this.emit(arg.argument);
-          this.s.w.emit(`call void ${JSRT}::SpreadIntoArray(${JSARR}, ${JSV})`);
-        } else {
-          this.emit(arg);
-          this.s.emitArrayPush();
-        }
-      }
-      this.s.w.emit(`call ${JSV}[] ${JSRT}::ArrayToArgs(${JSARR})`);
-    } else {
-      this.emitJSValueArray(call.args);
-    }
+    this.emitJSValueArray(call.args);
 
     // Stack: [thisArg, func, argsArray]
     const tmpArgs = "$call_args_" + this.s.w.newLabel("");
@@ -1135,6 +1120,22 @@ export class ExpressionWriter implements ExpressionHandler, ExpressionEmitContex
 
   /** Emit a JSValue[] from expressions. Array left on stack. */
   emitJSValueArray(exprs: IRExpression[]): void {
+    // With a spread the length is only known at run time, so collect into an array
+    if (exprs.some(e => e.kind === "Spread")) {
+      this.s.emitCreateArray();
+      for (const expr of exprs) {
+        this.s.w.emit(`dup`);
+        if (expr.kind === "Spread") {
+          this.emit(expr.argument);
+          this.s.w.emit(`call void ${JSRT}::SpreadIntoArray(${JSARR}, ${JSV})`);
+        } else {
+          this.emit(expr);
+          this.s.emitArrayPush();
+        }
+      }
+      this.s.w.emit(`call ${JSV}[] ${JSRT}::ArrayToArgs(${JSARR})`);
+      return;
+    }
     this.s.w.emit(`ldc.i4 ${exprs.length}`);
     this.s.emitNewJSValueArray();
     for (let i = 0; i < exprs.length; i++) {

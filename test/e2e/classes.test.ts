@@ -88,3 +88,29 @@ describe("Classes", () => {
     expect(output.trim()).toBe("true\ntrue");
   });
 });
+
+describe("Spread arguments to constructors", () => {
+  it("new and super() receive each spread element", async () => {
+    const output = await compileAndRun(`
+      class Point {
+        constructor(a, b, c) { this.text = a + "," + b + "," + c; }
+      }
+      class Child extends Point {
+        constructor(values) { super(...values); }
+      }
+      class Mixed extends Point {
+        constructor(values) { super("x", ...values); }
+      }
+      class Failure extends Error {
+        constructor(values) { super(...values); }
+      }
+      const values = [1, 2, 3];
+      console.log(new Point(...values).text);
+      console.log(new Point(0, ...[1, 2]).text);
+      console.log(new Child(values).text);
+      console.log(new Mixed([1, 2]).text);
+      console.log(new Failure(["boom"]).message);
+    `);
+    expect(output.trim().split("\n")).toEqual(["1,2,3", "0,1,2", "1,2,3", "x,1,2", "boom"]);
+  });
+});
