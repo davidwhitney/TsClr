@@ -133,9 +133,16 @@ const EXPRESSION_LOWERERS: ExpressionLowerer[] = [
   satisfiesLowerer,
 ];
 
+/** `declare ...` statements describe code that exists elsewhere */
+function isAmbient(node: ts.Statement): boolean {
+  return ts.canHaveModifiers(node)
+    && !!ts.getModifiers(node)?.some(m => m.kind === ts.SyntaxKind.DeclareKeyword);
+}
+
 // === Statements to skip (type-only, no runtime impact) ===
 function isTypeOnlyStatement(node: ts.Statement): boolean {
-  return ts.isTypeAliasDeclaration(node)
+  return isAmbient(node)
+    || ts.isTypeAliasDeclaration(node)
     || ts.isInterfaceDeclaration(node)
     || ts.isImportDeclaration(node)
     || (ts.isExportDeclaration(node) && !!(node as ts.ExportDeclaration).isTypeOnly);
@@ -397,7 +404,7 @@ export class AstToIR implements LoweringContext {
   }
 
   private collectExports(node: ts.Statement, exports: IRExport[]): void {
-    if (!ts.canHaveModifiers(node)) return;
+    if (!ts.canHaveModifiers(node) || isAmbient(node)) return;
     const mods = ts.getModifiers(node);
     if (!mods?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) return;
 
