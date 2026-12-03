@@ -55,7 +55,7 @@ export class ClassWriter {
 
       for (let i = 0; i < ctorParams.length; i++) {
         this.s.addLocal(ctorParams[i].name, JSV);
-        this.s.emitExtractParam(i, undefined, this.s.expressions);
+        this.s.emitExtractParam(i, ctorParams[i].defaultValue ?? undefined, this.s.expressions);
         this.s.storeLocal(ctorParams[i].name);
       }
 
