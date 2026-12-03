@@ -212,8 +212,10 @@ public class StringPrototype : ICreatePrototype
     public static JSValue Split(JSValue thisArg, JSValue[] args)
     {
         var s = thisArg.ToStringJS();
-        var separator = args.Length > 0 ? args[0].ToStringJS() : "undefined";
-        var parts = s.Split(separator);
+        // No separator keeps the string whole; an empty one yields each UTF-16 code unit
+        var parts = args.Length == 0 || args[0].Type == JSType.Undefined ? [s]
+            : args[0].ToStringJS() is { Length: > 0 } separator ? s.Split(separator)
+            : s.Select(c => c.ToString()).ToArray();
         var realm = Environment.Realm.Current;
         var arr = realm.CreateArray();
         foreach (var part in parts)
