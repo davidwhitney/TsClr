@@ -199,6 +199,8 @@ export interface IRForOf {
 export interface IRBlock {
   kind: "Block";
   body: IRStatement[];
+  /** Set for a lowered switch: unlabelled `break` jumps past this block */
+  isBreakTarget?: boolean;
 }
 
 export interface IRThrow {

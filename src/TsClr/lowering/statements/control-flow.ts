@@ -176,8 +176,10 @@ export const switchStatementLowerer: StatementLowerer = {
     for (const clause of s.caseBlock.clauses) {
       const allStmts = ctx.lowerStatements(clause.statements)
         .filter((s): s is IRStatement => s !== null);
-      const hasBreak = allStmts.some(s => s.kind === "Break");
-      const body = allStmts.filter(s => s.kind !== "Break");
+      // Only a plain `break` ends the clause; `break label` must still be emitted
+      const isOwnBreak = (s: IRStatement) => s.kind === "Break" && !s.label;
+      const hasBreak = allStmts.some(isOwnBreak);
+      const body = allStmts.filter(s => !isOwnBreak(s));
       rawCases.push({
         test: ts.isDefaultClause(clause) ? null : ctx.lowerExpression(clause.expression),
         body,
@@ -227,7 +229,8 @@ export const switchStatementLowerer: StatementLowerer = {
     }
 
     if (current) stmts.push(current);
-    return { kind: "Block", body: stmts };
+    // A `break` nested inside a clause (e.g. in an `if`) leaves the switch
+    return { kind: "Block", body: stmts, isBreakTarget: true };
   },
 };
 

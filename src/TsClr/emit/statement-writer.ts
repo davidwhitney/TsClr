@@ -36,6 +36,14 @@ export class StatementWriter implements StatementHandler {
 
     switch (stmt.kind) {
       case "Block":
+        if (stmt.isBreakTarget) {
+          const endLabel = `SWITCH_END_${this.s.functionCounter++}`;
+          this.s.loopBreakStack.push(endLabel);
+          for (const s of stmt.body) this.emit(s);
+          this.s.loopBreakStack.pop();
+          this.s.w.emit(`${endLabel}:`);
+          break;
+        }
         for (const s of stmt.body) this.emit(s);
         break;
       case "VarDecl":
