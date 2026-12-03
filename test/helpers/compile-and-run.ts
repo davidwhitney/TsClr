@@ -25,7 +25,12 @@ function ensureRuntime(): void {
   runtimeBuilt = true;
 }
 
-export async function compileAndRun(tsSource: string, fileName: string = "test.ts"): Promise<string> {
+export async function compileAndRun(
+  tsSource: string,
+  fileName: string = "test.ts",
+  /** Further modules of the same assembly, keyed by file name, initialised first */
+  modules: Record<string, string> = {},
+): Promise<string> {
   ensureRuntime();
 
   // Create temp directory
@@ -36,9 +41,15 @@ export async function compileAndRun(tsSource: string, fileName: string = "test.t
     const srcPath = path.join(tmpDir, fileName);
     fs.writeFileSync(srcPath, tsSource, "utf-8");
 
+    const modulePaths = Object.entries(modules).map(([name, source]) => {
+      const modulePath = path.join(tmpDir, name);
+      fs.writeFileSync(modulePath, source, "utf-8");
+      return modulePath;
+    });
+
     // Compile
     const result = compile({
-      inputFiles: [srcPath],
+      inputFiles: [...modulePaths, srcPath],
       assemblyName: "TestApp",
       outputDir: tmpDir,
     });

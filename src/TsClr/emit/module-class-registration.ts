@@ -5,21 +5,13 @@
  * for classes declared at the module level.
  */
 
-import type { IRClassDecl } from "../ir/nodes";
+import type { IRIdentifier, IRClassDecl } from "../ir/nodes";
 import { DYNAMIC } from "../ir/nodes";
 import { rewriteSuperCalls, rewriteSuperStaticAccess } from "./super-rewriter";
 import { escapeILString, sanitizeName } from "./il-writer";
 import { JSV, JSOBJ, JSRT, REALM, FUNC3 } from "./constants";
 import { EmitState, expectedArgumentCount } from "./emit-state";
 
-const GLOBAL_NAMES = new Set([
-  "console", "Math", "globalThis", "undefined", "NaN", "Infinity",
-  "isNaN", "isFinite", "parseInt", "parseFloat",
-  "Object", "Array", "Function", "String", "Number", "Boolean",
-  "Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError",
-  "JSON", "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet",
-  "Promise", "Symbol", "Proxy", "Reflect", "WeakRef",
-]);
 
 export class ModuleClassRegistration {
   constructor(private s: EmitState, private className: string) {}
@@ -29,15 +21,7 @@ export class ModuleClassRegistration {
 
     // Validate the heritage value is a valid constructor (ES §15.7.11 step 5)
     if (stmt.superClass && stmt.superClass.kind === "Identifier") {
-      if (GLOBAL_NAMES.has(stmt.superClass.name)) {
-        this.s.emitRealmCurrent();
-        this.s.w.emit(`callvirt instance ${JSOBJ} ${REALM}::get_GlobalObject()`);
-        this.s.emitWrapObject();
-        this.s.w.emit(`ldstr "${escapeILString(stmt.superClass.name)}"`);
-        this.s.w.emit(`call ${JSV} ${JSV}::GetProp(${JSV}, string)`);
-      } else {
-        this.s.w.emit(`ldsfld ${JSV} ${sanitizeName(className)}::${sanitizeName(stmt.superClass.name)}`);
-      }
+      this.emitSuperClassValue(stmt.superClass, className);
       this.s.w.emit(`call void ${JSRT}::ValidateClassHeritage(${JSV})`);
     }
 
@@ -167,6 +151,15 @@ export class ModuleClassRegistration {
     }
   }
 
+  /** Load the parent constructor: a variable of this module, an import or a global */
+  private emitSuperClassValue(superClass: IRIdentifier, className: string): void {
+    if (this.s.moduleVarNames.has(superClass.name) && !this.s.importBindings.has(superClass.name)) {
+      this.s.w.emit(`ldsfld ${JSV} ${sanitizeName(className)}::${sanitizeName(superClass.name)}`);
+    } else {
+      this.s.expressions.emit(superClass);
+    }
+  }
+
   private emitPrototypeSetup(stmt: IRClassDecl, className: string): void {
     this.s.w.emit(`dup`);
     this.s.emitWrapObject();
@@ -175,15 +168,7 @@ export class ModuleClassRegistration {
 
     if (stmt.superClass && stmt.superClass.kind === "Identifier") {
       this.s.w.emit(`dup`);
-      if (GLOBAL_NAMES.has(stmt.superClass.name)) {
-        this.s.emitRealmCurrent();
-        this.s.w.emit(`callvirt instance ${JSOBJ} ${REALM}::get_GlobalObject()`);
-        this.s.emitWrapObject();
-        this.s.w.emit(`ldstr "${escapeILString(stmt.superClass.name)}"`);
-        this.s.w.emit(`call ${JSV} ${JSV}::GetProp(${JSV}, string)`);
-      } else {
-        this.s.w.emit(`ldsfld ${JSV} ${sanitizeName(className)}::${sanitizeName(stmt.superClass.name)}`);
-      }
+      this.emitSuperClassValue(stmt.superClass, className);
       this.s.w.emit(`ldstr "prototype"`);
       this.s.w.emit(`call ${JSV} ${JSV}::GetProp(${JSV}, string)`);
       this.s.emitSetPrototype();
