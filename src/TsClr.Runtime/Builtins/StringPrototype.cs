@@ -77,6 +77,18 @@ public class StringPrototype : ICreatePrototype
         var proto = new JSObject();
         JSBindingRegistry.InstallPrototypeMethods(proto, typeof(StringPrototype));
         // String.prototype.length is handled by GetStringProp, not the prototype
+
+        // Symbol.iterator — iterates code points, keeping surrogate pairs together
+        proto.DefineOwnProperty("@@sym:" + JSSymbol.Iterator.SymbolId, PropertyDescriptor.Data(
+            new JSNativeFunction((thisArg, _) =>
+            {
+                var str = Operations.JSRuntime.RequireObjectCoercible(thisArg).ToStringJS();
+                var chars = new List<string>();
+                for (var i = 0; i < str.Length; i += chars[^1].Length)
+                    chars.Add(str.Substring(i, char.IsSurrogatePair(str, i) ? 2 : 1));
+                return IteratorHelpers.CreateIterator(Environment.Realm.Current, chars, c => JSValue.FromString(c));
+            }, "[Symbol.iterator]"), writable: true, enumerable: false, configurable: true));
+
         return proto;
     }
 

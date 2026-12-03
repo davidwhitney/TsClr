@@ -294,6 +294,11 @@ public class IteratorHelpers : ICreatePrototype
             }
             return result;
         });
+        // An iterator is itself iterable, so `for (const x of map.values())` and
+        // `it[Symbol.iterator]()` work
+        iter.DefineOwnProperty("@@sym:" + JSSymbol.Iterator.SymbolId, PropertyDescriptor.Data(
+            new JSNativeFunction((thisArg, _) => thisArg, "[Symbol.iterator]"),
+            writable: true, enumerable: false, configurable: true));
         return iter;
     }
 

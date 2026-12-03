@@ -79,6 +79,18 @@ public class Realm
         // Instance bindings (need dependencies)
         JSBindingRegistry.Install(this, new Globals.Console());
         JSBindingRegistry.Install(this, new WebApis.PerformanceBindings());
+
+        // Map and Set iterate with entries() and values() respectively
+        AliasSymbolIterator("Map", "entries");
+        AliasSymbolIterator("Set", "values");
+    }
+
+    private void AliasSymbolIterator(string constructorName, string methodName)
+    {
+        var proto = GlobalObject.TsClrGet(constructorName).TsClrGet("prototype").AsObject() as JSObject;
+        var method = proto!.TsClrGet(methodName);
+        proto.DefineOwnProperty("@@sym:" + CilBinding.JSSymbol.Iterator.SymbolId,
+            CilBinding.PropertyDescriptor.Data(method, writable: true, enumerable: false, configurable: true));
     }
 
     // All builtin constructors (Object, Array, Number, String, Boolean, Symbol, Promise,
